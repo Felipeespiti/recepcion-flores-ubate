@@ -1,0 +1,30 @@
+name: Sincronizar Recepción Web Flowers
+
+on:
+  schedule:
+    - cron: '0 11-23 * * 1-6'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          pip install playwright pandas xlrd openpyxl
+          playwright install chromium
+
+      - name: Sync Web Flowers to Vercel Blob
+        env:
+          WF_USER: ${{ secrets.WF_USER }}
+          WF_PASS: ${{ secrets.WF_PASS }}
+          RECEPCION_API_URL: https://recepcion-flores-ubate-flores-ubate.vercel.app/api/recepcion
+        run: python worker_recepcion.py --once
