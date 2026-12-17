@@ -546,17 +546,28 @@
       const btn = document.getElementById('btnRefresh');
       const banner = document.getElementById('syncBanner');
       const prevUpd = rawData.updated_at || '';
+      const dFrom = document.getElementById('dateFrom').value;
+      const dTo = document.getElementById('dateTo').value;
+      let days = 7;
+      if (dFrom && dTo) {
+        days = Math.max(1, Math.round((new Date(dTo) - new Date(dFrom)) / 86400000));
+      }
+      const wks = Math.max(1, Math.ceil(days / 7));
+      const maxTries = Math.max(25, wks * 8); // ~32s por semana para rangos largos (ej. 11 semanas)
+
       btn.disabled = true; btn.innerText = '⏳ Consultando Web Flowers...';
       banner.style.display = 'block';
-      banner.innerText = '⏳ Consultando recepción en Web Flowers...';
+      banner.innerText = wks > 2
+        ? `⏳ Consultando ${wks} semanas en Web Flowers tramo por tramo... Esto puede tardar ${Math.ceil(wks * 0.35)}–${Math.ceil(wks * 0.5)} min.`
+        : '⏳ Consultando recepción en Web Flowers...';
       try {
         await fetch(API_URL, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'request_refresh',
             area: lockedArea ? lockedArea.name : 'TODAS',
-            date_from: document.getElementById('dateFrom').value || null,
-            date_to: document.getElementById('dateTo').value || null
+            date_from: dFrom || null,
+            date_to: dTo || null
           })
         });
         let tries = 0;
@@ -575,10 +586,10 @@
               return;
             }
           }
-          if (tries >= 20) {
+          if (tries >= maxTries) {
             clearInterval(timer);
             btn.disabled = false; btn.innerText = '🔄 Consultar Recepción en Vivo';
-            banner.innerText = '⚠️ El sincronizador no respondió. Si configuraste GitHub Actions se actualiza solo cada hora, o abre start_sync.bat en el PC.';
+            banner.innerText = '⚠️ El sincronizador tardó demasiado. Verifica que start_sync.bat esté abierto en el PC.';
           }
         }, 4000);
       } catch (e) { btn.disabled = false; btn.innerText = '🔄 Consultar Recepción en Vivo'; }
