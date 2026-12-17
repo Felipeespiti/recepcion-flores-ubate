@@ -31,6 +31,17 @@ def parse_consolidated_excel(filepath, fallback_date):
             header_idx = i
             break
 
+    # Detectar fila de semanas justo encima de los encabezados (ej: 202650, 202651)
+    week_row = raw.iloc[header_idx - 1].tolist() if header_idx > 0 else []
+    week_by_col = {}
+    last_wk = ""
+    for ci, val in enumerate(week_row):
+        s = str(val or "").strip().replace(".0", "")
+        if s.isdigit() and len(s) == 6 and s.startswith("20"):
+            last_wk = s
+        if last_wk:
+            week_by_col[ci] = last_wk
+
     df = pd.read_excel(filepath, skiprows=header_idx)
     cols = [str(c).strip() for c in df.columns.tolist()]
     df.columns = cols
@@ -47,9 +58,12 @@ def parse_consolidated_excel(filepath, fallback_date):
     if col_color and col_color in df.columns:
         df[col_color] = df[col_color].ffill()
 
-    tallos_cols = [c for c in cols if "tallo" in c.lower()]
-    cajas_cols = [c for c in cols if "caja" in c.lower()]
+    tallos_idxs = [i for i, c in enumerate(cols) if "tallo" in c.lower()]
+    cajas_idxs = [i for i, c in enumerate(cols) if "caja" in c.lower()]
     date_cols = [c for c in cols if c[:4].isdigit() and ("/" in c or "-" in c)]
+
+    iso_yr, iso_wk, _ = datetime.strptime(fallback_date, "%Y-%m-%d").isocalendar()
+    default_week = f"{iso_yr}{iso_wk:02d}"
 
     rows = []
     for _, r in df.iterrows():
@@ -68,18 +82,51 @@ def parse_consolidated_excel(filepath, fallback_date):
             for dc in date_cols:
                 val = pd.to_numeric(r[dc], errors="coerce")
                 if pd.notna(val) and val > 0:
+                    d_str = dc.replace("/", "-")[:10]
+                    try:
+                        y, w, _ = datetime.strptime(d_str, "%Y-%m-%d").isocalendar()
+                        wk = f"{y}{w:02d}"
+                    except Exception:
+                        wk = default_week
                     rows.append({
                         "flor": flor,
                         "bloque": bloque,
                         "color": color,
                         "variedad": variedad,
-                        "fecha": dc.replace("/", "-")[:10],
+                        "fecha": d_str,
+                        "semana": wk,
                         "recepcion": float(val),
                         "cajas": 0,
                     })
+        elif week_by_col and (tallos_idxs or cajas_idxs):
+            by_wk = {}
+            for ci in tallos_idxs:
+                wk = week_by_col.get(ci)
+                if not wk:
+                    continue
+                v = float(pd.to_numeric(r.iloc[ci], errors="coerce") or 0)
+                by_wk.setdefault(wk, [0.0, 0.0])[0] += v
+            for ci in cajas_idxs:
+                wk = week_by_col.get(ci)
+                if not wk:
+                    continue
+                v = float(pd.to_numeric(r.iloc[ci], errors="coerce") or 0)
+                by_wk.setdefault(wk, [0.0, 0.0])[1] += v
+            for wk, (t_sum, c_sum) in by_wk.items():
+                if t_sum > 0 or c_sum > 0:
+                    rows.append({
+                        "flor": flor,
+                        "bloque": bloque,
+                        "color": color,
+                        "variedad": variedad,
+                        "fecha": fallback_date,
+                        "semana": wk,
+                        "recepcion": t_sum,
+                        "cajas": c_sum,
+                    })
         else:
-            t_sum = sum(float(pd.to_numeric(r[c], errors="coerce") or 0) for c in tallos_cols)
-            c_sum = sum(float(pd.to_numeric(r[c], errors="coerce") or 0) for c in cajas_cols)
+            t_sum = sum(float(pd.to_numeric(r.iloc[ci], errors="coerce") or 0) for ci in tallos_idxs)
+            c_sum = sum(float(pd.to_numeric(r.iloc[ci], errors="coerce") or 0) for ci in cajas_idxs)
             if t_sum > 0 or c_sum > 0:
                 rows.append({
                     "flor": flor,
@@ -87,6 +134,7 @@ def parse_consolidated_excel(filepath, fallback_date):
                     "color": color,
                     "variedad": variedad,
                     "fecha": fallback_date,
+                    "semana": default_week,
                     "recepcion": t_sum,
                     "cajas": c_sum,
                 })

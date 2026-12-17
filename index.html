@@ -248,7 +248,7 @@
       <button type="button" class="seg-btn active" data-mode="general" onclick="setMode('general')">General</button>
       <button type="button" class="seg-btn" data-mode="bloque" onclick="setMode('bloque')">Bloque</button>
       <button type="button" class="seg-btn" data-mode="color" onclick="setMode('color')">Color</button>
-      <button type="button" class="seg-btn" data-mode="fecha" onclick="setMode('fecha')">Fechas</button>
+      <button type="button" class="seg-btn" data-mode="semana" onclick="setMode('semana')">Semanas</button>
     </div>
 
     <div id="recFeed">
@@ -410,14 +410,15 @@
         return;
       }
 
+      const wkLabel = r => r.semana ? `Sem ${String(r.semana).slice(-2)} (${String(r.semana).slice(0,4)})` : String(r.fecha || 'Sin fecha').slice(0,10);
       if (viewMode === 'general') {
-        renderGrouped(rows, r => r.variedad || 'Sin variedad', r => `Bloque ${r.bloque} · ${r.color} · ${String(r.fecha||'').slice(0,10)}`);
+        renderGrouped(rows, r => r.variedad || 'Sin variedad', r => `Bloque ${r.bloque} · ${r.color} · ${wkLabel(r)}`);
       } else if (viewMode === 'bloque') {
-        renderGrouped(rows, r => `Bloque ${r.bloque}`, r => `${r.variedad} (${r.color}) · ${String(r.fecha||'').slice(0,10)}`);
+        renderGrouped(rows, r => `Bloque ${r.bloque}`, r => `${r.variedad} (${r.color}) · ${wkLabel(r)}`);
       } else if (viewMode === 'color') {
-        renderGrouped(rows, r => r.color, r => `${r.variedad} · Bloque ${r.bloque} · ${String(r.fecha||'').slice(0,10)}`);
-      } else if (viewMode === 'fecha') {
-        renderGrouped(rows, r => String(r.fecha || 'Sin fecha').slice(0,10), r => `Bloque ${r.bloque} · ${r.variedad} (${r.color})`, true);
+        renderGrouped(rows, r => r.color, r => `${r.variedad} · Bloque ${r.bloque} · ${wkLabel(r)}`);
+      } else if (viewMode === 'semana') {
+        renderGrouped(rows, r => wkLabel(r), r => `Bloque ${r.bloque} · ${r.variedad} (${r.color})`, true);
       }
     }
 
