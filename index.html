@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>Flores Ubaté — Consulta de Recepción</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --brand: #059669;
+      --brand-hover: #047857;
+      --brand-light: #ecfdf5;
+      --brand-border: #a7f3d0;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+    .header-inner {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand-lockup { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--brand-light); border: 1px solid var(--brand-border);
+      display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;
+    }
+    .brand-title { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+    .brand-sub { margin: 0; font-size: 0.75rem; color: var(--muted); }
+    .live-dot {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.74rem; font-weight: 600;
+      color: var(--brand-hover); background: var(--brand-light); padding: 5px 10px;
+      border-radius: 999px; white-space: nowrap;
+    }
+    .live-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
+
+    .container { max-width: 760px; margin: 0 auto; padding: 16px 14px 48px; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03); margin-bottom: 14px;
+    }
+
+    .field-label { display: block; font-size: 0.76rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
+
+    input[type="text"], input[type="password"], input[type="date"], select {
+      width: 100%; height: 42px; padding: 0 11px; border: 1px solid #cbd5e1;
+      border-radius: 10px; font-size: 15px; color: var(--text); background: #ffffff;
+      transition: border-color 0.15s, box-shadow 0.15s; appearance: none;
+    }
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 10px center; padding-right: 32px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14); }
+
+    .filters-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    @media (min-width: 600px) {
+      .filters-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    @media (min-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .kpi-box {
+      background: var(--brand-light);
+      border: 1px solid var(--brand-border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .kpi-box.neutral {
+      background: #f8fafc;
+      border-color: var(--border);
+    }
+    .kpi-label { font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.02em; }
+    .kpi-val { font-size: 1.35rem; font-weight: 800; color: var(--brand-hover); margin-top: 2px; }
+    .kpi-box.neutral .kpi-val { color: var(--text); }
+
+    .btn-submit {
+      width: 100%; height: 46px; border: none; border-radius: 12px; background: var(--brand);
+      color: #ffffff; font-size: 0.94rem; font-weight: 700; cursor: pointer; transition: background 0.15s;
+    }
+    .btn-submit:hover { background: var(--brand-hover); }
+    .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .btn-outline {
+      width: 100%; height: 42px; border: 1.5px dashed var(--brand); background: var(--brand-light);
+      color: var(--brand-hover); border-radius: 10px; font-size: 0.86rem; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-outline:hover { background: #d1fae5; }
+
+    .actions-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    @media (min-width: 520px) {
+      .actions-row.two-cols { grid-template-columns: 1fr 1fr; }
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .filter-pill {
+      border: 1px solid var(--border); background: var(--surface); color: #475569;
+      padding: 8px 13px; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s;
+    }
+    .filter-pill.active { background: var(--text); color: #ffffff; border-color: var(--text); }
+
+    .group-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; margin-bottom: 10px;
+    }
+    .group-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-bottom: 8px; border-bottom: 1px solid #f1f5f9;
+    }
+    .group-title { font-weight: 700; font-size: 0.96rem; color: var(--text); }
+    .group-sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
+      background: #d1fae5; color: #047857; white-space: nowrap;
+    }
+    .sub-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 0; border-bottom: 1px solid #f8fafc; font-size: 0.84rem;
+    }
+    .sub-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .sub-meta { color: var(--muted); font-size: 0.75rem; }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #ffffff; padding: 11px 18px; border-radius: 999px;
+      font-size: 0.86rem; font-weight: 600; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+      z-index: 100; display: none; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <div class="brand-icon">🌿</div>
+        <div>
+          <h1 class="brand-title">Flores Ubaté SAS</h1>
+          <p class="brand-sub">Consulta de Recepción por Área</p>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="syncIndicator" class="live-dot">En línea</span>
+        <button type="button" id="btnLogoutArea" onclick="logoutAreaPin()" style="display:none; border:1px solid var(--border); background:#fff; color:var(--muted); border-radius:999px; padding:4px 10px; font-size:0.74rem; font-weight:600; cursor:pointer;">Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Area PIN Gate -->
+  <main class="container" id="areaPinGate" style="display:none;">
+    <div class="card" style="max-width:400px; margin:28px auto; text-align:center; padding:26px 20px;">
+      <div style="font-size:2rem; margin-bottom:8px;">🔑</div>
+      <h2 style="margin:0 0 6px; font-size:1.1rem;">Código de Acceso por Área</h2>
+      <p style="margin:0 0 18px; font-size:0.85rem; color:var(--muted);">
+        Ingresa el código de tu área para consultar únicamente la recepción de tus bloques.
+      </p>
+      <input type="password" id="areaPinInput" inputmode="numeric" placeholder="Código de área" style="text-align:center; font-size:1.25rem; letter-spacing:4px; margin-bottom:12px;" onkeydown="if(event.key==='Enter') unlockAreaPin()">
+      <button type="button" class="btn-submit" onclick="unlockAreaPin()">Ingresar</button>
+      <p id="areaPinError" style="color:var(--danger); font-size:0.82rem; margin:10px 0 0; display:none;">Código incorrecto. Verifica con tu coordinador.</p>
+    </div>
+  </main>
+
+  <!-- Main Portal -->
+  <main class="container" id="portalContent" style="display:none;">
+    <div class="card">
+      <div class="filters-grid">
+        <div>
+          <label class="field-label" for="fArea">Área</label>
+          <select id="fArea" onchange="onAreaChange()"></select>
+        </div>
+        <div>
+          <label class="field-label" for="fBlock">Bloque</label>
+          <select id="fBlock" onchange="renderView()">
+            <option value="">Todos</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="fColor">Color</label>
+          <select id="fColor" onchange="renderView()">
+            <option value="">Todos</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="fVariety">Variedad</label>
+          <select id="fVariety" onchange="renderView()">
+            <option value="">Todas</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="fDateFrom">Fecha desde</label>
+          <input type="date" id="fDateFrom" onchange="renderView()">
+        </div>
+        <div>
+          <label class="field-label" for="fDateTo">Fecha hasta</label>
+          <input type="date" id="fDateTo" onchange="renderView()">
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-label">Total Recepción</div>
+          <div class="kpi-val" id="kpiTotal">0</div>
+        </div>
+        <div class="kpi-box neutral">
+          <div class="kpi-label">Bloques</div>
+          <div class="kpi-val" id="kpiBlocks">0</div>
+        </div>
+        <div class="kpi-box neutral">
+          <div class="kpi-label">Colores</div>
+          <div class="kpi-val" id="kpiColors">0</div>
+        </div>
+        <div class="kpi-box neutral">
+          <div class="kpi-label">Variedades</div>
+          <div class="kpi-val" id="kpiVars">0</div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--muted); margin-bottom:8px;">
+        <span id="updatedLabel">Sin datos sincronizados aún</span>
+        <button type="button" onclick="clearFilters()" style="border:none; background:none; color:var(--brand-hover); font-weight:600; cursor:pointer; padding:0;">Limpiar filtros</button>
+      </div>
+
+      <div class="actions-row" id="actionsRow">
+        <button type="button" id="btnRefresh" class="btn-outline" onclick="requestLiveRefresh()">🔄 Actualizar desde Web Flowers</button>
+        <label id="btnUploadWrap" class="btn-outline" style="display:none; border-color:#64748b; color:#334155; background:#f8fafc;">
+          📤 Cargar Excel Web Flowers
+          <input type="file" id="excelFileInput" accept=".xls,.xlsx,.csv" style="display:none;" onchange="handleExcelUpload(event)">
+        </label>
+      </div>
+      <div id="syncBanner" style="display:none; margin-top:10px; padding:9px 12px; border-radius:9px; font-size:0.82rem; font-weight:600; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;"></div>
+    </div>
+
+    <!-- Consultation Mode Pills -->
+    <div class="filter-row">
+      <button type="button" class="filter-pill active" data-mode="general" onclick="setViewMode('general')">Consolidado General</button>
+      <button type="button" class="filter-pill" data-mode="bloque" onclick="setViewMode('bloque')">Por Bloque</button>
+      <button type="button" class="filter-pill" data-mode="color" onclick="setViewMode('color')">Por Color</button>
+      <button type="button" class="filter-pill" data-mode="variedad" onclick="setViewMode('variedad')">Por Variedad</button>
+      <button type="button" class="filter-pill" data-mode="fecha" onclick="setViewMode('fecha')">Por Fechas</button>
+    </div>
+
+    <div id="resultsFeed">
+      <div class="card" style="text-align:center; color:var(--muted); font-size:0.9rem; padding:28px;">
+        Cargando datos de recepción...
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast">Listo</div>
+
+  <script>
+    const API_URL = '/api/recepcion';
+
+    const CATALOG = {
+      masterPin: "9999",
+      areas: [
+        { id: "LMZ",   name: "LMZ",   flower: "Limonium", pin: "1001", blocks: ["14", "16", "18", "20", "22", "32", "33", "34", "35", "36", "37"] },
+        { id: "SEZ",   name: "SEZ",   flower: "Sinensis", pin: "1002", blocks: ["02", "03", "17", "21", "23", "24", "30", "31"] },
+        { id: "SAZ",   name: "SAZ",   flower: "Statice",  pin: "1003", blocks: ["01", "12", "25", "27", "28", "29"] },
+        { id: "CLZ-1", name: "CLZ-1", flower: "Clavel",   pin: "2001", blocks: ["06", "09", "17", "7A"] },
+        { id: "CLZ-2", name: "CLZ-2", flower: "Clavel",   pin: "2002", blocks: ["10", "11", "19", "7B"] },
+        { id: "CLZ-3", name: "CLZ-3", flower: "Clavel",   pin: "2003", blocks: ["04", "08", "5A", "5B"] }
+      ]
+    };
+
+    let lockedArea = null;
+    let isMaster = false;
+    let viewMode = 'general';
+    let rawData = { updated_at: null, rows: [] };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg;
+      t.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3000);
+    }
+
+    function normBlock(b) {
+      const s = String(b || '').trim().toUpperCase().replace(/\.0$/, '');
+      return /^\d$/.test(s) ? '0' + s : s;
+    }
+
+    function isMasterPin(pin) {
+      return String(pin || '').trim() === CATALOG.masterPin;
+    }
+
+    function findAreaByPin(pin) {
+      const p = String(pin || '').trim();
+      return CATALOG.areas.find(a => a.pin === p) || null;
+    }
+
+    function applyAreaGate() {
+      const saved = localStorage.getItem('ubate_rec_pin') || '';
+      if (isMasterPin(saved)) {
+        isMaster = true;
+        lockedArea = null;
+        document.getElementById('areaPinGate').style.display = 'none';
+        document.getElementById('portalContent').style.display = 'block';
+        document.getElementById('btnLogoutArea').style.display = 'inline-block';
+        document.getElementById('btnUploadWrap').style.display = 'inline-flex';
+        document.getElementById('actionsRow').classList.add('two-cols');
+        document.getElementById('syncIndicator').innerText = 'Admin (Todas)';
+        populateAreas();
+        fetchRecepcion();
+        return;
+      }
+      const matched = findAreaByPin(saved);
+      if (matched) {
+        isMaster = false;
+        lockedArea = matched;
+        document.getElementById('areaPinGate').style.display = 'none';
+        document.getElementById('portalContent').style.display = 'block';
+        document.getElementById('btnLogoutArea').style.display = 'inline-block';
+        document.getElementById('btnUploadWrap').style.display = 'none';
+        document.getElementById('actionsRow').classList.remove('two-cols');
+        document.getElementById('syncIndicator').innerText = matched.name;
+        populateAreas();
+        fetchRecepcion();
+      } else {
+        isMaster = false;
+        lockedArea = null;
+        document.getElementById('areaPinGate').style.display = 'block';
+        document.getElementById('portalContent').style.display = 'none';
+        document.getElementById('btnLogoutArea').style.display = 'none';
+        document.getElementById('syncIndicator').innerText = 'En línea';
+      }
+    }
+
+    function unlockAreaPin() {
+      const val = (document.getElementById('areaPinInput').value || '').trim();
+      if (!isMasterPin(val) && !findAreaByPin(val)) {
+        document.getElementById('areaPinError').style.display = 'block';
+        return;
+      }
+      document.getElementById('areaPinError').style.display = 'none';
+      localStorage.setItem('ubate_rec_pin', val);
+      document.getElementById('areaPinInput').value = '';
+      applyAreaGate();
+    }
+
+    function logoutAreaPin() {
+      localStorage.removeItem('ubate_rec_pin');
+      applyAreaGate();
+    }
+
+    function populateAreas() {
+      const sel = document.getElementById('fArea');
+      if (lockedArea) {
+        sel.innerHTML = `<option value="${lockedArea.id}">${lockedArea.name} — ${lockedArea.flower}</option>`;
+        sel.value = lockedArea.id;
+        sel.disabled = true;
+      } else {
+        sel.innerHTML = `<option value="ALL">Todas las áreas</option>` +
+          CATALOG.areas.map(a => `<option value="${a.id}">${a.name} — ${a.flower}</option>`).join('');
+        sel.value = 'ALL';
+        sel.disabled = false;
+      }
+      onAreaChange();
+    }
+
+    function getAreaRows() {
+      const areaId = document.getElementById('fArea').value;
+      const allRows = rawData.rows || [];
+      if (areaId === 'ALL' && isMaster) return allRows;
+      const area = CATALOG.areas.find(a => a.id === areaId) || lockedArea;
+      if (!area) return allRows;
+
+      const areaBlocks = new Set(area.blocks.map(normBlock));
+      const flLower = area.flower.toLowerCase();
+      return allRows.filter(r => {
+        const blk = normBlock(r.bloque);
+        const f = String(r.flor || '').trim().toLowerCase();
+        const flowerOk = !f || (flLower === 'clavel' ? (f.includes('clavel') || f.includes('carnation')) : f.includes(flLower));
+        return areaBlocks.has(blk) && flowerOk;
+      });
+    }
+
+    function onAreaChange() {
+      populateDynamicFilters();
+      renderView();
+    }
+
+    function populateDynamicFilters() {
+      const rows = getAreaRows();
+      const blocks = [...new Set(rows.map(r => normBlock(r.bloque)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+      const colors = [...new Set(rows.map(r => String(r.color || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+      const vars = [...new Set(rows.map(r => String(r.variedad || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+
+      const setOpts = (id, list, label) => {
+        const el = document.getElementById(id);
+        const prev = el.value;
+        el.innerHTML = `<option value="">${label}</option>` + list.map(x => `<option value="${x}">${x}</option>`).join('');
+        if (list.includes(prev)) el.value = prev;
+      };
+      setOpts('fBlock', blocks, 'Todos los bloques');
+      setOpts('fColor', colors, 'Todos los colores');
+      setOpts('fVariety', vars, 'Todas las variedades');
+    }
+
+    function clearFilters() {
+      document.getElementById('fBlock').value = '';
+      document.getElementById('fColor').value = '';
+      document.getElementById('fVariety').value = '';
+      document.getElementById('fDateFrom').value = '';
+      document.getElementById('fDateTo').value = '';
+      renderView();
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      document.querySelectorAll('.filter-pill[data-mode]').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      renderView();
+    }
+
+    function getFilteredRows() {
+      const fBlock = document.getElementById('fBlock').value;
+      const fColor = document.getElementById('fColor').value;
+      const fVar = document.getElementById('fVariety').value;
+      const fFrom = document.getElementById('fDateFrom').value;
+      const fTo = document.getElementById('fDateTo').value;
+
+      return getAreaRows().filter(r => {
+        if ((Number(r.recepcion) || 0) <= 0) return false;
+        if (fBlock && normBlock(r.bloque) !== fBlock) return false;
+        if (fColor && String(r.color || '').trim() !== fColor) return false;
+        if (fVar && String(r.variedad || '').trim() !== fVar) return false;
+        const d = String(r.fecha || '').slice(0, 10);
+        if (fFrom && d && d < fFrom) return false;
+        if (fTo && d && d > fTo) return false;
+        return true;
+      });
+    }
+
+    function fmtNum(n) {
+      return Math.round(Number(n) || 0).toLocaleString('es-CO');
+    }
+
+    function renderView() {
+      const rows = getFilteredRows();
+      const total = rows.reduce((s, r) => s + (Number(r.recepcion) || 0), 0);
+      const uniqBlocks = new Set(rows.map(r => normBlock(r.bloque))).size;
+      const uniqColors = new Set(rows.map(r => String(r.color || '').trim()).filter(Boolean)).size;
+      const uniqVars = new Set(rows.map(r => String(r.variedad || '').trim()).filter(Boolean)).size;
+
+      document.getElementById('kpiTotal').innerText = fmtNum(total);
+      document.getElementById('kpiBlocks').innerText = uniqBlocks;
+      document.getElementById('kpiColors').innerText = uniqColors;
+      document.getElementById('kpiVars').innerText = uniqVars;
+      document.getElementById('updatedLabel').innerText = rawData.updated_at
+        ? `Actualizado: ${rawData.updated_at}`
+        : 'Sin datos sincronizados aún';
+
+      const feed = document.getElementById('resultsFeed');
+      if (!rows.length) {
+        feed.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:0.9rem; padding:28px;">
+          No hay registros de recepción para los filtros seleccionados.
+        </div>`;
+        return;
+      }
+
+      if (viewMode === 'general') {
+        renderGrouped(rows, r => r.flor || 'General', r => `Bloque ${normBlock(r.bloque)} · ${r.color || 'Sin color'} · ${r.variedad || 'Sin variedad'}`);
+      } else if (viewMode === 'bloque') {
+        renderGrouped(rows, r => `Bloque ${normBlock(r.bloque)}`, r => `${r.color || 'Sin color'} · ${r.variedad || 'Sin variedad'}`);
+      } else if (viewMode === 'color') {
+        renderGrouped(rows, r => r.color || 'Sin color', r => `${r.variedad || 'Sin variedad'} · Bloque ${normBlock(r.bloque)}`);
+      } else if (viewMode === 'variedad') {
+        renderGrouped(rows, r => r.variedad || 'Sin variedad', r => `${r.color || 'Sin color'} · Bloque ${normBlock(r.bloque)}`);
+      } else if (viewMode === 'fecha') {
+        renderGrouped(rows, r => String(r.fecha || 'Sin fecha').slice(0, 10), r => `Bloque ${normBlock(r.bloque)} · ${r.color || 'Sin color'} · ${r.variedad || 'Sin variedad'}`, true);
+      }
+    }
+
+    function renderGrouped(rows, mainKeyFn, subKeyFn, sortDesc = false) {
+      const feed = document.getElementById('resultsFeed');
+      const map = new Map();
+      rows.forEach(r => {
+        const mk = mainKeyFn(r);
+        const sk = subKeyFn(r);
+        const val = Number(r.recepcion) || 0;
+        if (!map.has(mk)) map.set(mk, { total: 0, subs: new Map() });
+        const g = map.get(mk);
+        g.total += val;
+        g.subs.set(sk, (g.subs.get(sk) || 0) + val);
+      });
+
+      const keys = Array.from(map.keys()).sort((a, b) =>
+        sortDesc ? b.localeCompare(a, 'es', { numeric: true }) : a.localeCompare(b, 'es', { numeric: true })
+      );
+
+      feed.innerHTML = keys.map(k => {
+        const g = map.get(k);
+        const subItems = Array.from(g.subs.entries()).sort((a, b) => b[1] - a[1]);
+        const subHtml = subItems.map(([sk, sv]) => `
+          <div class="sub-row">
+            <span>${sk}</span>
+            <strong>${fmtNum(sv)}</strong>
+          </div>
+        `).join('');
+        return `
+          <div class="group-card">
+            <div class="group-head">
+              <div>
+                <div class="group-title">${k}</div>
+                <div class="group-sub">${subItems.length} ${subItems.length === 1 ? 'registro' : 'registros'}</div>
+              </div>
+              <span class="badge">${fmtNum(g.total)}</span>
+            </div>
+            <div style="margin-top:6px;">${subHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function fetchRecepcion() {
+      try {
+        const res = await fetch(API_URL, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.rows) && data.rows.length > 0) {
+            rawData = data;
+            localStorage.setItem('ubate_rec_cache', JSON.stringify(data));
+          } else {
+            const cached = localStorage.getItem('ubate_rec_cache');
+            if (cached) rawData = JSON.parse(cached);
+          }
+        }
+      } catch (_) {
+        const cached = localStorage.getItem('ubate_rec_cache');
+        if (cached) rawData = JSON.parse(cached);
+      }
+      populateDynamicFilters();
+      renderView();
+    }
+
+    async function requestLiveRefresh() {
+      const btn = document.getElementById('btnRefresh');
+      const banner = document.getElementById('syncBanner');
+      const prevUpdated = rawData.updated_at || '';
+      btn.disabled = true;
+      btn.innerText = '⏳ Solicitando a Web Flowers...';
+      banner.style.display = 'block';
+      banner.innerText = '⏳ Solicitud enviada al sincronizador local de Web Flowers...';
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'request_refresh', area: lockedArea ? lockedArea.name : 'TODAS' })
+        });
+        showToast('⏳ Consultando Web Flowers...');
+        let tries = 0;
+        const timer = setInterval(async () => {
+          tries++;
+          await fetchRecepcion();
+          if (rawData.updated_at && rawData.updated_at !== prevUpdated) {
+            clearInterval(timer);
+            btn.disabled = false;
+            btn.innerText = '🔄 Actualizar desde Web Flowers';
+            banner.innerText = `✅ Recepción actualizada (${rawData.updated_at}).`;
+            showToast('✅ Recepción actualizada');
+          } else if (tries >= 24) {
+            clearInterval(timer);
+            btn.disabled = false;
+            btn.innerText = '🔄 Actualizar desde Web Flowers';
+            banner.innerText = '⚠️ El sincronizador local no respondió. Verifica start_sync.bat o carga el Excel manualmente.';
+          }
+        }, 5000);
+      } catch (e) {
+        btn.disabled = false;
+        btn.innerText = '🔄 Actualizar desde Web Flowers';
+        banner.style.display = 'none';
+        alert('Error solicitando actualización: ' + e.message);
+      }
+    }
+
+    async function handleExcelUpload(evt) {
+      const file = evt.target.files[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+
+        // Find header row containing 'Bloque' and 'Variedad'
+        let headerIdx = matrix.findIndex(row =>
+          row && row.some(c => String(c || '').toLowerCase().includes('bloque')) &&
+          row.some(c => String(c || '').toLowerCase().includes('variedad'))
+        );
+        if (headerIdx === -1) headerIdx = 3;
+        const headers = matrix[headerIdx] || [];
+
+        const idxFlor = headers.findIndex(c => String(c || '').toLowerCase().includes('flor'));
+        const idxBloque = headers.findIndex(c => String(c || '').toLowerCase().includes('bloque'));
+        const idxColor = headers.findIndex(c => String(c || '').toLowerCase().includes('color'));
+        const idxVar = headers.findIndex(c => String(c || '').toLowerCase().includes('variedad'));
+
+        const dateCols = [];
+        headers.forEach((h, i) => {
+          const s = String(h || '').trim();
+          if (/^\d{4}[\/\-]\d{2}[\/\-]\d{2}/.test(s)) {
+            dateCols.push({ idx: i, date: s.replace(/\//g, '-').slice(0, 10) });
+          }
+        });
+
+        const parsedRows = [];
+        let lastFlor = '', lastBloque = '', lastColor = '';
+        for (let r = headerIdx + 1; r < matrix.length; r++) {
+          const row = matrix[r] || [];
+          if (idxFlor >= 0 && row[idxFlor] != null && String(row[idxFlor]).trim() !== '') lastFlor = String(row[idxFlor]).trim();
+          if (idxBloque >= 0 && row[idxBloque] != null && String(row[idxBloque]).trim() !== '') lastBloque = normBlock(row[idxBloque]);
+          if (idxColor >= 0 && row[idxColor] != null && String(row[idxColor]).trim() !== '') lastColor = String(row[idxColor]).trim();
+          const variedad = idxVar >= 0 && row[idxVar] != null ? String(row[idxVar]).trim() : '';
+          if (!variedad || variedad.toLowerCase().includes('total')) continue;
+
+          for (const dc of dateCols) {
+            const val = Number(row[dc.idx]) || 0;
+            if (val > 0) {
+              parsedRows.push({
+                flor: lastFlor,
+                bloque: lastBloque,
+                color: lastColor,
+                variedad,
+                fecha: dc.date,
+                recepcion: val
+              });
+            }
+          }
+        }
+
+        if (!parsedRows.length) {
+          alert('No se encontraron registros de recepción válidos en el archivo.');
+          return;
+        }
+
+        const updatedAt = new Date().toLocaleString('es-CO');
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'push_data', source: 'excel', updated_at: updatedAt, rows: parsedRows })
+        });
+        if (!res.ok) throw new Error('Error publicando en Vercel');
+
+        rawData = { updated_at: updatedAt, rows: parsedRows };
+        localStorage.setItem('ubate_rec_cache', JSON.stringify(rawData));
+        populateDynamicFilters();
+        renderView();
+        showToast(`✅ ${parsedRows.length} registros cargados y publicados`);
+      } catch (err) {
+        alert('Error procesando Excel: ' + err.message);
+      } finally {
+        evt.target.value = '';
+      }
+    }
+
+    applyAreaGate();
+  </script>
+</body>
+</html>
