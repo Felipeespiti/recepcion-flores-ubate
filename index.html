@@ -412,14 +412,84 @@
 
       const wkLabel = r => r.semana ? `Sem ${String(r.semana).slice(-2)} (${String(r.semana).slice(0,4)})` : String(r.fecha || 'Sin fecha').slice(0,10);
       if (viewMode === 'general') {
-        renderGrouped(rows, r => r.variedad || 'Sin variedad', r => `Bloque ${r.bloque} · ${r.color} · ${wkLabel(r)}`);
+        renderGeneralHierarchy(rows, wkLabel);
       } else if (viewMode === 'bloque') {
         renderGrouped(rows, r => `Bloque ${r.bloque}`, r => `${r.variedad} (${r.color}) · ${wkLabel(r)}`);
       } else if (viewMode === 'color') {
         renderGrouped(rows, r => r.color, r => `${r.variedad} · Bloque ${r.bloque} · ${wkLabel(r)}`);
       } else if (viewMode === 'semana') {
-        renderGrouped(rows, r => wkLabel(r), r => `Bloque ${r.bloque} · ${r.variedad} (${r.color})`, true);
+        renderGrouped(rows, r => wkLabel(r), r => `Bloque ${r.bloque} · ${r.variedad} (${r.color})`, false);
       }
+    }
+
+    function renderGeneralHierarchy(rows, wkLabel) {
+      // Agrupado: Bloque -> Variedad -> Semanas (más antigua a más nueva)
+      const byBlock = new Map();
+      rows.forEach(r => {
+        const blk = r.bloque || 'Sin bloque';
+        const vr = String(r.variedad || 'Sin variedad').trim();
+        const col = r.color || '';
+        const wkKey = String(r.semana || r.fecha || '000000');
+        const wkTxt = wkLabel(r);
+        const t = Number(r.recepcion) || 0, c = Number(r.cajas) || 0;
+
+        if (!byBlock.has(blk)) byBlock.set(blk, { t: 0, c: 0, vars: new Map() });
+        const bObj = byBlock.get(blk); bObj.t += t; bObj.c += c;
+
+        if (!bObj.vars.has(vr)) bObj.vars.set(vr, { color: col, t: 0, c: 0, weeks: new Map() });
+        const vObj = bObj.vars.get(vr); vObj.t += t; vObj.c += c;
+
+        if (!vObj.weeks.has(wkKey)) vObj.weeks.set(wkKey, { label: wkTxt, t: 0, c: 0 });
+        const wObj = vObj.weeks.get(wkKey); wObj.t += t; wObj.c += c;
+      });
+
+      const sortedBlocks = Array.from(byBlock.keys()).sort((a,b) => a.localeCompare(b, 'es', { numeric: true }));
+      document.getElementById('recFeed').innerHTML = sortedBlocks.map(blk => {
+        const bObj = byBlock.get(blk);
+        const sortedVars = Array.from(bObj.vars.keys()).sort((a,b) => a.localeCompare(b, 'es'));
+
+        const varsHtml = sortedVars.map(vr => {
+          const vObj = bObj.vars.get(vr);
+          const sortedWeeks = Array.from(vObj.weeks.entries()).sort((a,b) => a[0].localeCompare(b[0]));
+          const weeksHtml = sortedWeeks.map(([, w]) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0 5px 12px; border-top:1px solid #f1f5f9; font-size:0.82rem;">
+              <span style="color:#475569;">${w.label}</span>
+              <span style="white-space:nowrap;">
+                ${w.c > 0 ? `<span class="badge b-cajas" style="font-size:0.72rem; padding:2px 6px; margin-right:4px;">${fmt(w.c)} cj</span>` : ''}
+                <strong style="color:#047857;">${fmt(w.t)}</strong>
+              </span>
+            </div>
+          `).join('');
+
+          return `
+            <div style="margin-top:9px; padding-top:9px; border-top:1px solid #e2e8f0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px;">
+                <div>
+                  <span style="font-size:0.88rem; font-weight:700; color:var(--text);">${vr}</span>
+                  ${vObj.color ? `<span style="font-size:0.74rem; color:var(--muted); margin-left:6px;">${vObj.color}</span>` : ''}
+                </div>
+                <span style="font-size:0.76rem; font-weight:700; color:#047857; background:#ecfdf5; padding:2px 8px; border-radius:999px; white-space:nowrap;">
+                  ${fmt(vObj.t)}${vObj.c > 0 ? ` · ${fmt(vObj.c)} cj` : ''}
+                </span>
+              </div>
+              ${weeksHtml}
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="order-item">
+            <div class="order-head">
+              <div class="order-who">Bloque ${blk}</div>
+              <div>
+                ${bObj.c > 0 ? `<span class="badge b-cajas" style="margin-right:4px;">${fmt(bObj.c)} cj</span>` : ''}
+                <span class="badge b-printed">${fmt(bObj.t)}</span>
+              </div>
+            </div>
+            ${varsHtml}
+          </div>
+        `;
+      }).join('');
     }
 
     function renderGrouped(rows, mainFn, subFn, sortDesc = false) {

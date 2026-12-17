@@ -178,24 +178,35 @@ def fetch_from_webflowers(date_from=None, date_to=None):
             page.wait_for_load_state("networkidle")
             time.sleep(2)
 
-            page.fill("#txtDateFrom", str_from)
-            page.fill("#txtDateTo", str_to)
-            page.click("#btnSearch", no_wait_after=True)
-            page.wait_for_selector("#PivotGrid", timeout=60000)
-            time.sleep(2)
+            # Dividir rangos largos en bloques de máximo 7 días para evitar que Web Flowers se caiga
+            all_rows = []
+            cur_start = dt_from
+            while cur_start <= dt_to:
+                cur_end = min(cur_start + timedelta(days=6), dt_to)
+                c_from = cur_start.strftime("%m/%d/%Y")
+                c_to = cur_end.strftime("%m/%d/%Y")
+                print(f"  -> Consultando tramo {c_from} a {c_to}...", flush=True)
 
-            with page.expect_download(timeout=45000) as dl_info:
-                page.click("#btnCreateExcelReport")
-            download = dl_info.value
-            tmp_path = os.path.join(tempfile.gettempdir(), f"consol_recepcion_{int(time.time())}.xls")
-            download.save_as(tmp_path)
-            print(f"Excel descargado: {tmp_path}", flush=True)
-            rows = parse_consolidated_excel(tmp_path, dt_to.strftime("%Y-%m-%d"))
-            try:
-                os.remove(tmp_path)
-            except Exception:
-                pass
-            return rows
+                page.fill("#txtDateFrom", c_from)
+                page.fill("#txtDateTo", c_to)
+                page.click("#btnSearch", no_wait_after=True)
+                page.wait_for_selector("#PivotGrid", timeout=60000)
+                time.sleep(2)
+
+                with page.expect_download(timeout=45000) as dl_info:
+                    page.click("#btnCreateExcelReport")
+                download = dl_info.value
+                tmp_path = os.path.join(tempfile.gettempdir(), f"consol_recepcion_{int(time.time())}.xls")
+                download.save_as(tmp_path)
+                chunk_rows = parse_consolidated_excel(tmp_path, cur_end.strftime("%Y-%m-%d"))
+                all_rows.extend(chunk_rows)
+                try:
+                    os.remove(tmp_path)
+                except Exception:
+                    pass
+                cur_start = cur_end + timedelta(days=1)
+
+            return all_rows
         finally:
             browser.close()
 
