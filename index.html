@@ -251,6 +251,14 @@
       <button type="button" class="seg-btn" data-mode="semana" onclick="setMode('semana')">Semanas</button>
     </div>
 
+    <!-- Filtro de semana (solo visible en pestaña Semanas cuando hay más de 1 semana) -->
+    <div id="weekFilterWrap" class="card" style="display:none; padding:12px 16px; margin-bottom:12px;">
+      <label class="field-label" for="weekFilter">Filtrar por Semana</label>
+      <select id="weekFilter" onchange="renderRecepcion()">
+        <option value="">Todas las semanas</option>
+      </select>
+    </div>
+
     <div id="recFeed">
       <div class="card" style="text-align:center; color:var(--muted); font-size:0.9rem; padding:26px;">
         Cargando recepción...
@@ -411,15 +419,104 @@
       }
 
       const wkLabel = r => r.semana ? `Sem ${String(r.semana).slice(-2)} (${String(r.semana).slice(0,4)})` : String(r.fecha || 'Sin fecha').slice(0,10);
-      if (viewMode === 'general') {
-        renderGeneralHierarchy(rows, wkLabel);
-      } else if (viewMode === 'bloque') {
-        renderGrouped(rows, r => `Bloque ${r.bloque}`, r => `${r.variedad} (${r.color}) · ${wkLabel(r)}`);
-      } else if (viewMode === 'color') {
-        renderGrouped(rows, r => r.color, r => `${r.variedad} · Bloque ${r.bloque} · ${wkLabel(r)}`);
-      } else if (viewMode === 'semana') {
-        renderGrouped(rows, r => wkLabel(r), r => `Bloque ${r.bloque} · ${r.variedad} (${r.color})`, false);
+      const wfWrap = document.getElementById('weekFilterWrap');
+      const wfSel = document.getElementById('weekFilter');
+
+      if (viewMode === 'semana') {
+        const uniqWeeks = [...new Set(rows.map(r => String(r.semana || '').trim()).filter(Boolean))].sort();
+        if (uniqWeeks.length > 1) {
+          const prevW = wfSel.value;
+          wfSel.innerHTML = '<option value="">Todas las semanas</option>' + uniqWeeks.map(w => `<option value="${w}">Sem ${w.slice(-2)} (${w.slice(0,4)})</option>`).join('');
+          if (uniqWeeks.includes(prevW)) wfSel.value = prevW;
+          wfWrap.style.display = 'block';
+        } else {
+          wfSel.value = '';
+          wfWrap.style.display = 'none';
+        }
+        const chosenW = wfSel.value;
+        const wkRows = chosenW ? rows.filter(r => String(r.semana || '').trim() === chosenW) : rows;
+        renderWeeksByDate(wkRows, wkLabel);
+      } else {
+        wfWrap.style.display = 'none';
+        if (viewMode === 'general') {
+          renderGeneralHierarchy(rows, wkLabel);
+        } else if (viewMode === 'bloque') {
+          renderGrouped(rows, r => `Bloque ${r.bloque}`, r => `${r.variedad} (${r.color}) · ${wkLabel(r)}`);
+        } else if (viewMode === 'color') {
+          renderGrouped(rows, r => r.color, r => `${r.variedad} · Bloque ${r.bloque} · ${wkLabel(r)}`);
+        }
       }
+    }
+
+    function fmtDateShort(d) {
+      const s = String(d || '').slice(0, 10);
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : (s || 'Sin fecha');
+    }
+
+    function renderWeeksByDate(rows, wkLabel) {
+      // Agrupado: Semana -> Fecha (más antigua a más nueva) -> Bloque · Variedad
+      const byWeek = new Map();
+      rows.forEach(r => {
+        const wkKey = String(r.semana || '000000');
+        const wkTxt = wkLabel(r);
+        const dtKey = String(r.fecha || '0000-00-00').slice(0, 10);
+        const itemLbl = `Bloque ${r.bloque} · ${r.variedad} (${r.color})`;
+        const t = Number(r.recepcion) || 0, c = Number(r.cajas) || 0;
+
+        if (!byWeek.has(wkKey)) byWeek.set(wkKey, { label: wkTxt, t: 0, c: 0, dates: new Map() });
+        const wObj = byWeek.get(wkKey); wObj.t += t; wObj.c += c;
+
+        if (!wObj.dates.has(dtKey)) wObj.dates.set(dtKey, { t: 0, c: 0, items: new Map() });
+        const dObj = wObj.dates.get(dtKey); dObj.t += t; dObj.c += c;
+
+        const prev = dObj.items.get(itemLbl) || { t: 0, c: 0 };
+        prev.t += t; prev.c += c;
+        dObj.items.set(itemLbl, prev);
+      });
+
+      const sortedWeeks = Array.from(byWeek.keys()).sort();
+      document.getElementById('recFeed').innerHTML = sortedWeeks.map(wkKey => {
+        const wObj = byWeek.get(wkKey);
+        const sortedDates = Array.from(wObj.dates.keys()).sort();
+        const datesHtml = sortedDates.map(dtKey => {
+          const dObj = wObj.dates.get(dtKey);
+          const itemsHtml = Array.from(dObj.items.entries()).sort((a,b) => b[1].t - a[1].t).map(([lbl, v]) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0 4px 12px; border-top:1px solid #f8fafc; font-size:0.81rem;">
+              <span style="color:#475569;">${lbl}</span>
+              <span style="white-space:nowrap;">
+                ${v.c > 0 ? `<span class="badge b-cajas" style="font-size:0.71rem; padding:1px 6px; margin-right:4px;">${fmt(v.c)} cj</span>` : ''}
+                <strong style="color:#047857;">${fmt(v.t)}</strong>
+              </span>
+            </div>
+          `).join('');
+
+          return `
+            <div style="margin-top:9px; padding-top:9px; border-top:1px solid #e2e8f0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <span style="font-size:0.86rem; font-weight:700; color:var(--text);">📅 ${fmtDateShort(dtKey)}</span>
+                <span style="font-size:0.76rem; font-weight:700; color:#047857; background:#ecfdf5; padding:2px 8px; border-radius:999px;">
+                  ${fmt(dObj.t)}${dObj.c > 0 ? ` · ${fmt(dObj.c)} cj` : ''}
+                </span>
+              </div>
+              ${itemsHtml}
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="order-item">
+            <div class="order-head">
+              <div class="order-who">${wObj.label}</div>
+              <div>
+                ${wObj.c > 0 ? `<span class="badge b-cajas" style="margin-right:4px;">${fmt(wObj.c)} cj</span>` : ''}
+                <span class="badge b-printed">${fmt(wObj.t)}</span>
+              </div>
+            </div>
+            ${datesHtml}
+          </div>
+        `;
+      }).join('');
     }
 
     function renderGeneralHierarchy(rows, wkLabel) {
